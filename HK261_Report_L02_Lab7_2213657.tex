@@ -1,0 +1,434 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,float,caption,booktabs,array,xcolor,listings,fancyhdr,enumitem}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue]{hyperref}
+\usepackage{mathtools,amssymb}
+
+\newcommand{\hocky}{HK261}
+\newcommand{\mamon}{CO2036}
+\newcommand{\ngaynop}{13/12/2026}
+\newcommand{\thanhvien}{%
+  \textit{Phạm Huỳnh Trọng Trí} -- \textit{2213657}}
+
+\newcommand{\W}[2]{W_{#1}^{#2}}
+\newcommand{\jj}{\mathrm{j}}
+
+% ---------- Dinh dang code Scilab ----------
+\lstdefinelanguage{Scilab}{
+  morekeywords={for,end,if,then,else,elseif,while,function,endfunction,return,clear,clc,isdef},
+  sensitive=true, morecomment=[l]{//}, morestring=[b]"}
+\lstset{
+  language=Scilab, basicstyle=\ttfamily\small, keywordstyle=\color{blue}\bfseries,
+  commentstyle=\color{teal}\itshape, stringstyle=\color{orange!70!black},
+  numbers=left, numberstyle=\tiny\color{gray}, frame=single, breaklines=true,
+  columns=fullflexible, showstringspaces=false, xleftmargin=1.5em, framexleftmargin=1.5em}
+
+% ---------- Header / footer ----------
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Xử lý tín hiệu số}
+\chead{\hocky}
+\rhead{\mamon}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\renewcommand{\arraystretch}{1.25}
+
+\begin{document}
+
+% ======================= TRANG BIA =======================
+\begin{center}
+  {\Large BÀI THỰC HÀNH XỬ LÝ TÍN HIỆU SỐ}\\[1.2em]
+  {\Large Lab\ 7 -- Biến đổi Fourier rời rạc (DFT) và FFT trong Scilab}\\[1.5em]
+  \thanhvien\\[1.5em]
+  \ngaynop
+\end{center}
+
+\section*{Tổng quan}
+Báo cáo này trình bày các bài thực hành của Lab 7 trong học phần Xử lý tín hiệu số, gồm:
+tính biến đổi Fourier rời rạc (DFT) bằng tay, sử dụng các tính chất của DFT (đối xứng liên hợp
+của tín hiệu thực, dịch phổ khi nhân với $\W{N}{-\ell n}$), tính tích chập vòng bằng tay, tìm DFT của tín hiệu sin,
+và ba bài Scilab bổ sung về tích chập vòng, tích chập tuyến tính bằng FFT cùng việc so sánh bốn cách tính
+tích chập tuyến tính. Kết quả tính tay được đối chiếu với kết quả mô phỏng trên Scilab.
+
+\section*{Mục tiêu}
+\begin{itemize}[nosep]
+  \item Nắm vững định nghĩa DFT và biết tính DFT của tín hiệu ngắn bằng tay.
+  \item Áp dụng tính chất của DFT (đối xứng liên hợp, dịch phổ) để suy ra các hệ số DFT còn thiếu.
+  \item Kiểm chứng tính chất tích chập vòng của DFT và dùng FFT kèm zero-padding để tính tích chập tuyến tính.
+  \item Biết chọn độ dài FFT phù hợp để tránh chồng lấn thời gian (aliasing) và để tính nhanh.
+\end{itemize}
+
+\section*{Phương pháp}
+Với tín hiệu $N$ điểm $x(n)$, $0\le n\le N-1$:
+\[
+X(k)=\sum_{n=0}^{N-1}x(n)\,\W{N}{kn},\qquad \W{N}{}=e^{-\jj 2\pi/N},\qquad
+x(n)=\frac1N\sum_{k=0}^{N-1}X(k)\,\W{N}{-kn}.
+\]
+Các tính chất được sử dụng trong báo cáo:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{ll}
+\toprule
+Tính chất & Biểu thức \\
+\midrule
+Tuần hoàn của $\W{N}{}$ & $\W{N}{m}=\W{N}{m \bmod N}$ \\
+Tổng các mẫu & $X(0)=\sum_{n}x(n)$ \\
+Tín hiệu thực & $X(N-k)=X^{*}(k)$ \\
+Nhân với $\W{N}{-\ell n}$ & $x(n)\W{N}{-\ell n}\ \longleftrightarrow\ X\big((k-\ell)\bmod N\big)$ \\
+Tích chập vòng & $x\circledast h\ \longleftrightarrow\ X(k)H(k)$ \\
+Trực giao & $\sum_{n=0}^{N-1}\W{N}{mn}=N$ nếu $m\equiv0\pmod N$, ngược lại bằng $0$ \\
+\bottomrule
+\end{tabular}
+\caption{Các tính chất của DFT được sử dụng.}
+\end{table}
+
+Các bài tính tay được kiểm tra lại bằng Scilab (file \texttt{ex1\_5\_check.sce}); các bài 6, 7, 8 được viết hoàn toàn bằng Scilab
+(\texttt{ex6.sce}, \texttt{ex7.sce}, \texttt{ex8.sce}).
+
+% ======================= PHAN 1 =======================
+\section{Bài tập tính tay (Bài 1--5)}
+
+\subsection{Bài 1}
+Tính DFT của (a) $x=[20,\,5]$ và (b) $x=[3,\,2,\,5,\,1]$.
+
+\textbf{(a)} $N=2$, $\W{2}{}=e^{-\jj\pi}=-1$:
+\begin{align*}
+X(0)&=x(0)+x(1)=20+5=25,\\
+X(1)&=x(0)+x(1)\W{2}{1}=20+5\cdot(-1)=15.
+\end{align*}
+\[\boxed{X=[25,\;15]}\]
+
+\textbf{(b)} $N=4$, $\W{4}{}=e^{-\jj\pi/2}=-\jj$, nên $\W{4}{0}=1,\ \W{4}{1}=-\jj,\ \W{4}{2}=-1,\ \W{4}{3}=\jj$ và $\W{4}{m}=\W{4}{m\bmod4}$:
+\begin{align*}
+X(0)&=3+2+5+1=11,\\
+X(1)&=3+2\W{4}{1}+5\W{4}{2}+1\W{4}{3}=3-2\jj-5+\jj=-2-\jj,\\
+X(2)&=3+2\W{4}{2}+5\W{4}{4}+1\W{4}{6}=3-2+5-1=5,\\
+X(3)&=3+2\W{4}{3}+5\W{4}{6}+1\W{4}{9}=3+2\jj-5-\jj=-2+\jj.
+\end{align*}
+\[\boxed{X=[11,\;-2-\jj,\;5,\;-2+\jj]}\]
+Kiểm tra: $X(0)=\sum x(n)=11$ và $X(3)=X^{*}(1)$ vì $x(n)$ thực.
+
+Kiểm tra bằng Scilab: xem Hình~\ref{fig:ex15console} (ảnh chụp mã nguồn và kết quả Console).
+
+\subsection{Bài 2}
+Tín hiệu thực $x(n)$ có $N=9$ điểm, biết các mẫu chẵn của DFT:
+$X(0)=3{,}1$, $X(2)=2{,}5+4{,}6\jj$, $X(4)=-1{,}7+5{,}2\jj$, $X(6)=9{,}3+6{,}3\jj$, $X(8)=5{,}5-8{,}0\jj$.
+Tìm các mẫu lẻ còn thiếu.
+
+Với $x(n)$ thực:
+\[
+X(N-k)=\sum_n x(n)\W{N}{(N-k)n}=\sum_n x(n)\W{N}{-kn}=\Big(\sum_n x(n)\W{N}{kn}\Big)^{*}=X^{*}(k).
+\]
+Với $N=9$, các cặp $(k,9-k)$ là $(1,8),(2,7),(3,6),(4,5)$, nên mỗi mẫu lẻ là liên hợp của một mẫu chẵn đã biết:
+\begin{align*}
+X(1)&=X^{*}(8)=5{,}5+8{,}0\jj, &
+X(3)&=X^{*}(6)=9{,}3-6{,}3\jj,\\
+X(5)&=X^{*}(4)=-1{,}7-5{,}2\jj, &
+X(7)&=X^{*}(2)=2{,}5-4{,}6\jj.
+\end{align*}
+\[\boxed{X(1)=5{,}5+8{,}0\jj,\ X(3)=9{,}3-6{,}3\jj,\ X(5)=-1{,}7-5{,}2\jj,\ X(7)=2{,}5-4{,}6\jj}\]
+Nhất quán: $X(0)=3{,}1$ là số thực, đúng với tín hiệu thực.
+
+Kiểm tra bằng Scilab: xem Hình~\ref{fig:ex15console} (ảnh chụp mã nguồn và kết quả Console).
+
+\subsection{Bài 3}
+$X(k)=[5,6,1,2,9]$ ($N=5$) và $g(n)=\W{5}{-2n}x(n)$. Theo định nghĩa:
+\[
+G(k)=\sum_{n=0}^{4}x(n)\W{5}{-2n}\W{5}{kn}=\sum_{n=0}^{4}x(n)\W{5}{(k-2)n}=X\big((k-2)\bmod5\big).
+\]
+Nhân với $\W{5}{-2n}$ làm phổ dịch vòng sang phải 2 mẫu:
+\begin{center}
+\begin{tabular}{c|ccccc}
+$k$ & 0 & 1 & 2 & 3 & 4\\\hline
+$(k-2)\bmod 5$ & 3 & 4 & 0 & 1 & 2\\
+$G(k)$ & $X(3)=2$ & $X(4)=9$ & $X(0)=5$ & $X(1)=6$ & $X(2)=1$
+\end{tabular}
+\end{center}
+\[\boxed{G(k)=[2,\;9,\;5,\;6,\;1]}\]
+
+Kiểm tra bằng Scilab: xem Hình~\ref{fig:ex15console} (ảnh chụp mã nguồn và kết quả Console).
+
+\subsection{Bài 4}
+Tích chập vòng $y(n)=\sum_{m=0}^{3}g(m)\,h\big((n-m)\bmod4\big)$ với $g=[1,2,1,-1]$, $h=[0,\tfrac13,-\tfrac13,\tfrac13]$:
+\begin{align*}
+y(0)&=g_0h_0+g_1h_3+g_2h_2+g_3h_1=0+\tfrac23-\tfrac13-\tfrac13=0,\\
+y(1)&=g_0h_1+g_1h_0+g_2h_3+g_3h_2=\tfrac13+0+\tfrac13+\tfrac13=1,\\
+y(2)&=g_0h_2+g_1h_1+g_2h_0+g_3h_3=-\tfrac13+\tfrac23+0-\tfrac13=0,\\
+y(3)&=g_0h_3+g_1h_2+g_2h_1+g_3h_0=\tfrac13-\tfrac23+\tfrac13+0=0.
+\end{align*}
+\[\boxed{g\circledast h=[0,\;1,\;0,\;0]}\]
+Kết quả là xung đơn vị trễ một mẫu, $y(n)=\delta(n-1)$, tức $G(k)H(k)=\W{4}{k}$ với mọi $k$.
+Kiểm tra: $\sum y=1=(\sum g)(\sum h)=3\cdot\tfrac13$.
+
+Kiểm tra bằng Scilab: xem Hình~\ref{fig:ex15console} (ảnh chụp mã nguồn và kết quả Console).
+
+\subsection{Bài 5}
+$x(n)=\sin\!\big(2\pi\cdot2n/N\big)$, $N=20$, $0\le n\le19$.
+
+\textbf{(a) Phác họa.} Vì $x(n)=\sin(\pi n/5)$ nên chu kỳ là $10$ mẫu, trong $0\le n\le19$ có đúng 2 chu kỳ.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{c|cccccccccc}
+$n$ & 0 & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9\\\hline
+$x(n)$ & $0$ & $0{,}588$ & $0{,}951$ & $0{,}951$ & $0{,}588$ & $0$ & $-0{,}588$ & $-0{,}951$ & $-0{,}951$ & $-0{,}588$
+\end{tabular}
+\caption{Giá trị $x(n)$ trong một chu kỳ ($x(n+10)=x(n)$).}
+\end{table}
+Đồ thị phác họa trong Scilab (ảnh chụp cửa sổ đồ thị) được trình bày ở Hình~\ref{fig:bai5} (hình trên: $x(n)$, hình dưới: $|X(k)|$).
+
+\textbf{(b) Hệ số DFT.} Viết $\sin$ theo hàm mũ phức, với $e^{\jj2\pi\cdot2n/N}=\W{N}{-2n}$:
+\[
+x(n)=\frac{1}{2\jj}\Big(\W{N}{-2n}-\W{N}{2n}\Big).
+\]
+Thay vào định nghĩa:
+\[
+X(k)=\frac{1}{2\jj}\sum_{n=0}^{N-1}\W{N}{(k-2)n}-\frac{1}{2\jj}\sum_{n=0}^{N-1}\W{N}{(k+2)n}.
+\]
+Dùng tính trực giao $\sum_{n=0}^{N-1}\W{N}{mn}=N$ nếu $m\equiv0\pmod N$ và $=0$ nếu ngược lại
+(với $m\not\equiv0$: tổng cấp số nhân $=\dfrac{1-\W{N}{mN}}{1-\W{N}{m}}=0$ vì $\W{N}{mN}=1$, $\W{N}{m}\neq1$).
+Tổng thứ nhất khác $0$ chỉ khi $k=2$; tổng thứ hai khác $0$ chỉ khi $k+2\equiv0$, tức $k=N-2=18$. Do đó
+\[
+X(k)=\frac{N}{2\jj}\big[\delta(k-2)-\delta(k-18)\big],\qquad \frac{N}{2\jj}=\frac{10}{\jj}=-10\jj,
+\]
+\[
+\boxed{X(2)=-10\jj,\quad X(18)=+10\jj,\quad X(k)=0\ \text{với các }k\text{ còn lại}}
+\]
+Kiểm tra: $X(18)=X^{*}(2)$ (tín hiệu thực) và Parseval: $\sum|x(n)|^2=10$, $\frac1N\sum|X(k)|^2=\frac{100+100}{20}=10$.
+
+\subsection{Kiểm tra bằng Scilab (Bài 1--5)}
+Đoạn mã dưới đây (file \texttt{ex1\_5\_check.sce}) tính lại các kết quả của Bài 1--5 bằng \texttt{fft}, \texttt{ifft}. Bài 2 dùng
+\texttt{conj} để tạo các mẫu lẻ rồi kiểm tra $x(n)=\texttt{ifft}(X)$ là tín hiệu thực; Bài 3 dùng \texttt{pmodulo} để dịch vòng phổ.
+(Trong Scilab, \texttt{modulo(-2,5)} trả về $-2$ nên phải dùng \texttt{pmodulo} để có chỉ số không âm.)
+
+\begin{lstlisting}
+// Bai 1
+clc;
+disp(fft([20 5]));
+disp(fft([3 2 5 1]));
+// Bai 2
+N = 9;
+X = zeros(1,N);
+X(1) = 3.1;
+X(3) = 2.5+4.6*%i;
+X(5) = -1.7+5.2*%i;
+X(7) = 9.3+6.3*%i;
+X(9) = 5.5-8*%i;
+for k = [1 3 5 7]
+    X(k+1) = conj(X(N-k+1));
+end
+disp(X([2 4 6 8]));
+disp(max(abs(imag(ifft(X)))));
+// Bai 3
+N = 5;
+X = [5 6 1 2 9];
+k = 0:4;
+disp(X(pmodulo(k-2,N)+1));
+x = ifft(X);
+g = exp(2*%i*%pi*2*k/N).*x;
+disp(max(abs(X(pmodulo(k-2,N)+1)-fft(g))));
+// Bai 4
+y = real(ifft(fft([1 2 1 -1]).*fft([0 1/3 -1/3 1/3])));
+disp(round(1e10*y)/1e10);
+// Bai 5
+n = 0:19;
+x = sin(2*%pi*2*n/20);
+X = fft(x);
+X = X.*bool2s(abs(X)>1e-10);
+disp(X);
+clf();
+subplot(2,1,1);
+plot2d3(n,x);
+subplot(2,1,2);
+plot2d3(n,abs(X));
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ex1_5check.png}
+    \caption{Mã nguồn và kết quả trên Console của Bài 1--5.}
+    \label{fig:ex15console}
+\end{figure}
+
+Đối chiếu kết quả Console với tính tay:
+\begin{itemize}[nosep]
+  \item \textbf{Bài 1:} \texttt{25, 15} và \texttt{11, -2-i, 5, -2+i}, đúng với đáp án.
+  \item \textbf{Bài 2:} bốn mẫu lẻ \texttt{5.5+8i, 9.3-6.3i, -1.7-5.2i, 2.5-4.6i}; phần ảo lớn nhất của $x(n)$ bằng $0$, nên $x(n)$ là tín hiệu thực.
+  \item \textbf{Bài 3:} \texttt{2, 9, 5, 6, 1}; sai khác so với DFT tính từ $g(n)$ chỉ cỡ $10^{-15}$ (sai số làm tròn).
+  \item \textbf{Bài 4:} \texttt{0, 1, 0, 0}.
+  \item \textbf{Bài 5:} chỉ $X(2)\approx-10\jj$ và $X(18)\approx+10\jj$ khác $0$; phần thực $\approx-2{,}8\cdot10^{-15}$ chỉ là sai số làm tròn.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\textwidth]{ex1_5window.png}
+    \caption{Bài 5: $x(n)$ (trên) và $|X(k)|$ (dưới) với hai vạch tại $k=2$ và $k=18$ có độ lớn $10$.}
+    \label{fig:bai5}
+\end{figure}
+
+% ======================= PHAN 2 =======================
+\section{Bài tập Scilab bổ sung}
+
+\subsection{Bài 6 -- Tích chập vòng bằng DFT và bằng định nghĩa}
+Tính chất: $y=x\circledast g\iff Y(k)=X(k)G(k)$. Hai hàm được viết như sau:
+\begin{itemize}[nosep]
+  \item \texttt{circconv\_dft}: nhân các FFT rồi lấy \texttt{ifft} và phần thực.
+  \item \texttt{circconv\_direct}: tính trực tiếp $y(n)=\sum_{m=0}^{N-1}x(m)\,g\big((n-m)\bmod N\big)$ bằng hai vòng lặp, không dùng DFT
+  (\texttt{+1} do Scilab đánh chỉ số từ 1, và dùng \texttt{pmodulo} cho chỉ số không âm).
+\end{itemize}
+
+\begin{lstlisting}
+// Bai 6
+clc;
+function y = circconv_dft(x,g)
+    y = real(ifft(fft(x).*fft(g)));
+endfunction
+function y = circconv_direct(x,g)
+    N = length(x);
+    y = zeros(1,N);
+    for n = 0:N-1
+        for m = 0:N-1
+            y(n+1) = y(n+1) + x(m+1)*g(pmodulo(n-m,N)+1);
+        end
+    end
+endfunction
+g = [1 2 1 -1];
+h = [0 1/3 -1/3 1/3];
+disp(round(1e10*circconv_dft(g,h))/1e10);
+disp(circconv_direct(g,h));
+x = rand(1,16);
+g = rand(1,16);
+disp(max(abs(circconv_dft(x,g)-circconv_direct(x,g))));
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ex6.png}
+    \caption{Bài 6: mã nguồn và kết quả trên Console.}
+    \label{fig:ex6}
+\end{figure}
+
+\textbf{Nhận xét.} Với $g=[1,2,1,-1]$ và $h=[0,\frac13,-\frac13,\frac13]$ của Bài 4, cả hai hàm đều cho \texttt{0 1 0 0},
+khớp với kết quả tính tay. Với hai dãy ngẫu nhiên độ dài 16, sai khác lớn nhất giữa hai phương pháp là $4{,}441\cdot10^{-16}$,
+chỉ do sai số làm tròn số thực, nên hai hàm cho cùng một kết quả. Vì dùng \texttt{rand} nên con số này thay đổi mỗi lần chạy nhưng luôn cỡ $10^{-16}$--$10^{-15}$.
+
+\subsection{Bài 7 -- Tích chập tuyến tính bằng FFT với zero-padding}
+Tích chập tuyến tính của hai dãy độ dài $L_x$ và $L_g$ có độ dài $L=L_x+L_g-1$. Nếu thêm số $0$ vào cả hai dãy cho đủ độ dài $L$ thì
+tích chập vòng $L$ điểm bằng đúng tích chập tuyến tính (không bị chồng lấn thời gian). Hàm \texttt{linconv\_fft} làm đúng như vậy và được so sánh với lệnh
+\texttt{convol} của Scilab (tương đương lệnh \texttt{conv} trong đề).
+
+\begin{lstlisting}
+// Bai 7
+clc;
+function y = linconv_fft(x,g)
+    L = length(x)+length(g)-1;
+    y = real(ifft(fft([x zeros(1,L-length(x))]).*fft([g zeros(1,L-length(g))])));
+endfunction
+x = rand(1,7);
+g = rand(1,12);
+y = linconv_fft(x,g);
+disp(length(y));
+disp(max(abs(y-convol(x,g))));
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ex7.png}
+    \caption{Bài 7: mã nguồn và kết quả trên Console.}
+    \label{fig:ex7}
+\end{figure}
+
+\textbf{Nhận xét.} Với $x$ có 7 mẫu và $g$ có 12 mẫu, kết quả có độ dài $7+12-1=18$ và sai khác lớn nhất so với \texttt{convol} là $6{,}661\cdot10^{-16}$,
+tức hai kết quả trùng nhau (sai khác chỉ do làm tròn). Vậy FFT kết hợp zero-padding tính đúng tích chập tuyến tính.
+
+\subsection{Bài 8 -- So sánh bốn phương pháp tính tích chập tuyến tính}
+$x$ và $g$ đều có 126 mẫu nên tích chập tuyến tính có độ dài $126+126-1=251$.
+
+\begin{lstlisting}
+// Bai 8
+clc;
+x = rand(1,126);
+g = rand(1,126);
+yref = convol(x,g);
+y2 = real(ifft(fft([x zeros(1,120)]).*fft([g zeros(1,120)])));
+y3 = real(ifft(fft([x zeros(1,125)]).*fft([g zeros(1,125)])));
+y4 = real(ifft(fft([x zeros(1,130)]).*fft([g zeros(1,130)])));
+disp([length(yref) length(y2) length(y3) length(y4)]);
+disp(max(abs(y2-yref(1:246))));
+disp(max(abs(y3-yref)));
+disp(max(abs(y4(1:251)-yref)));
+disp([126^2 3*251^2+251 3*128*8+256]);
+\end{lstlisting}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{ex8.png}
+    \caption{Bài 8: mã nguồn và kết quả trên Console.}
+    \label{fig:ex8}
+\end{figure}
+
+\textbf{Kết quả mô phỏng.} Độ dài các kết quả là \texttt{251, 246, 251, 256}. Sai khác so với kết quả đúng: phương pháp 2 là $1{,}89$ (rất lớn), phương pháp 3 là $1{,}42\cdot10^{-14}$,
+phương pháp 4 là $1{,}07\cdot10^{-14}$ (cả hai chỉ do làm tròn). Dòng cuối là số phép nhân \texttt{15876, 189254, 3328}.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{clcl}
+\toprule
+Phương pháp & Cách tính & $N$ & Kết luận \\
+\midrule
+1 & \texttt{conv}/\texttt{convol} & -- & Đúng, độ dài 251 \\
+2 & FFT, thêm 120 số 0 & $126+120=246$ & \textbf{Sai} vì $N<251$ \\
+3 & FFT, thêm 125 số 0 & $126+125=251$ & Đúng (vừa đủ $L$) \\
+4 & FFT, thêm 130 số 0 & $126+130=256$ & Đúng (thừa 5 số 0 ở cuối) \\
+\bottomrule
+\end{tabular}
+\caption{Phân loại bốn phương pháp.}
+\end{table}
+
+\textbf{Vì sao phương pháp 2 sai.} Tích các DFT cho tích chập \emph{vòng} $N$ điểm. Khi $N=246<L=251$, $L-N=5$ mẫu cuối của kết quả đúng bị cuộn lại cộng vào 5 mẫu đầu:
+\[
+y_2(n)=y(n)+y(n+246),\qquad 0\le n\le4,
+\]
+và $y_2$ chỉ có 246 mẫu. Đây là hiện tượng chồng lấn thời gian (aliasing), nên kết quả sai.
+
+\textbf{Số phép tính của các phương pháp đúng.}
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+Phương pháp & Phép nhân & Phép cộng \\
+\midrule
+1 (trực tiếp) & $126^2=15\,876$ (thực) & $126^2-251=15\,625$ (thực) \\
+3 ($N=251$, số nguyên tố) & $3\cdot251^2+251=189\,254$ (phức) & $3\cdot251\cdot250=188\,250$ (phức) \\
+4 ($N=256=2^8$) & $3\cdot\frac{256}{2}\cdot8+256=3\,328$ (phức) & $3\cdot256\cdot8=6\,144$ (phức) \\
+\bottomrule
+\end{tabular}
+\caption{Số phép tính: 3 phép biến đổi (hai FFT, một IFFT) và $N$ phép nhân từng điểm.}
+\end{table}
+\begin{itemize}[nosep]
+  \item \textbf{Kém hiệu quả nhất: phương pháp 3.} $N=251$ là số nguyên tố, không thể tách thành các DFT nhỏ theo thuật toán radix-2, nên mỗi phép biến đổi tốn cỡ $N^2$ phép nhân.
+  \item \textbf{Hiệu quả nhất: phương pháp 4.} $N=256=2^8$ dùng được FFT radix-2 với $\frac N2\log_2N=1024$ phép nhân phức mỗi phép biến đổi, dù phải thêm nhiều số 0 hơn mức cần thiết.
+\end{itemize}
+Lưu ý: số phép nhân và cộng của phương pháp 3 được tính theo DFT trực tiếp (giả thiết cơ bản của đề). Một phép nhân phức tương đương khoảng 4 phép nhân thực, nên phương pháp 4 vào
+khoảng $13\,300$ phép nhân thực, vẫn ít hơn $15\,876$ của phương pháp 1, và khoảng cách tăng nhanh khi độ dài tăng ($\sim N\log N$ so với $\sim N^2$).
+
+\section{Bàn luận}
+Qua bài thực hành, em đã:
+\begin{itemize}[nosep]
+  \item Tính DFT trực tiếp theo định nghĩa và dùng các tính chất (đối xứng liên hợp, dịch phổ, tính trực giao) để rút ngắn phép tính; kết quả tay trùng với kết quả Scilab.
+  \item Kiểm chứng tính chất tích chập vòng của DFT bằng hai hàm Scilab cho cùng kết quả (sai khác cỡ $10^{-16}$).
+  \item Hiểu rằng tích chập tuyến tính bằng FFT chỉ đúng khi độ dài FFT $N\ge L_x+L_g-1$; nếu không sẽ bị aliasing (phương pháp 2 của Bài 8).
+  \item Hiểu rằng nên chọn $N$ là lũy thừa của 2 (như 256) thay vì đúng bằng $L=251$ (số nguyên tố) để FFT chạy nhanh.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{github} Mã nguồn và hình ảnh của báo cáo: \url{https://github.com/nhd000/HK261_Report_L02_Lab7_2213657}
+\bibitem{scilab} Scilab Enterprises S.A.S., \textit{Scilab for very beginners}: \url{https://www.scilab.org/sites/default/files/Scilab_beginners.pdf}
+\end{thebibliography}
+\end{document}
